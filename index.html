@@ -1,0 +1,360 @@
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --soil:#2e2a1f;
+    --leaf:#3f5d33;
+    --leaf-light:#6b8f4e;
+    --wheat:#e9e1c5;
+    --cream:#fbf8ef;
+    --rust:#b5522c;
+    --line:#d8cfae;
+  }
+  *{box-sizing:border-box;}
+  #root{
+    font-family:'Inter','Helvetica Neue',Arial,sans-serif;
+    background:var(--cream);
+    color:var(--soil);
+    min-height:100%;
+    padding:28px 18px 60px;
+  }
+  .wrap{max-width:760px;margin:0 auto;}
+  .eyebrow{
+    font-family:'Courier New',monospace;
+    font-size:12px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--leaf);
+    margin-bottom:6px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .eyebrow::before{content:'';width:18px;height:2px;background:var(--rust);display:inline-block;}
+  h1{
+    font-family:'Georgia',serif;
+    font-size:30px;
+    line-height:1.15;
+    margin:0 0 6px;
+    color:var(--soil);
+  }
+  .sub{font-size:14.5px;color:#6b6353;margin:0 0 28px;max-width:520px;}
+
+  .dropzone{
+    border:2px dashed var(--leaf-light);
+    border-radius:10px;
+    background:#fff;
+    padding:34px 20px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  .dropzone:hover, .dropzone.drag{
+    border-color:var(--rust);
+    background:#fff9f2;
+  }
+  .dropzone .icon{font-size:26px;margin-bottom:10px;}
+  .dropzone .ttl{font-weight:600;font-size:15px;margin-bottom:4px;}
+  .dropzone .hint{font-size:12.5px;color:#8a826e;}
+  input[type=file]{display:none;}
+
+  .shopname-row{
+    display:flex;gap:10px;align-items:center;margin-top:16px;
+  }
+  .shopname-row label{font-size:13px;color:#6b6353;white-space:nowrap;}
+  .shopname-row input{
+    flex:1;
+    font-family:inherit;
+    font-size:14px;
+    padding:9px 11px;
+    border:1px solid var(--line);
+    border-radius:7px;
+    background:#fff;
+    color:var(--soil);
+  }
+  .shopname-row input:focus{outline:none;border-color:var(--leaf-light);}
+
+  .status{font-size:13px;color:#8a826e;margin-top:10px;min-height:18px;}
+  .status.err{color:var(--rust);font-weight:600;}
+
+  .results{margin-top:30px;display:none;}
+  .results.show{display:block;animation:fade .35s ease;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+
+  .metrics{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:10px;
+    margin-bottom:18px;
+  }
+  @media (max-width:560px){.metrics{grid-template-columns:repeat(2,1fr);}}
+  .metric{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:9px;
+    padding:14px 14px 12px;
+  }
+  .metric .lbl{
+    font-family:'Courier New',monospace;
+    font-size:10.5px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    color:#8a826e;
+    margin-bottom:6px;
+  }
+  .metric .val{font-size:21px;font-weight:700;color:var(--soil);line-height:1.1;}
+  .metric.flag .val{color:var(--rust);}
+  .metric .sup{font-size:11.5px;color:#8a826e;margin-top:3px;}
+
+  .panel{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:9px;
+    padding:16px 18px;
+    margin-bottom:14px;
+  }
+  .panel h3{
+    font-size:13px;
+    text-transform:uppercase;
+    letter-spacing:.05em;
+    color:var(--leaf);
+    margin:0 0 12px;
+    font-family:'Courier New',monospace;
+  }
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  th,td{text-align:left;padding:7px 6px;border-bottom:1px solid #f0ead4;}
+  th{color:#8a826e;font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;}
+  td.num{text-align:right;font-family:'Courier New',monospace;}
+  tr:last-child td{border-bottom:none;}
+  .bar-bg{background:#f0ead4;border-radius:4px;height:6px;width:100%;margin-top:4px;overflow:hidden;}
+  .bar-fill{background:var(--leaf-light);height:100%;border-radius:4px;}
+  .bar-fill.rust{background:var(--rust);}
+
+  .reset-btn{
+    margin-top:6px;
+    background:none;
+    border:1px solid var(--line);
+    color:#6b6353;
+    font-size:12.5px;
+    padding:7px 14px;
+    border-radius:7px;
+    cursor:pointer;
+  }
+  .reset-btn:hover{border-color:var(--rust);color:var(--rust);}
+  .note{font-size:11.5px;color:#a39c87;margin-top:18px;line-height:1.5;}
+</style>
+
+<script>
+(function(){
+  const root = document.getElementById('root');
+  root.innerHTML = `
+    <div class="wrap">
+      <div class="eyebrow">Phân tích đơn hàng</div>
+      <h1>Chỉ số hoàn / hủy đơn</h1>
+      <p class="sub">Tải lên file Excel xuất đơn hàng (Shopee) — công cụ tự tính tổng đơn, số đơn hoàn hủy, % hoàn hủy, sản phẩm bị hoàn hủy nhiều nhất và lý do.</p>
+
+      <div class="dropzone" id="dz">
+        <div class="icon">📄</div>
+        <div class="ttl">Kéo & thả file .xlsx vào đây</div>
+        <div class="hint">hoặc bấm để chọn file từ máy</div>
+        <input type="file" id="fileInput" accept=".xlsx,.xls">
+      </div>
+
+      <div class="shopname-row">
+        <label for="shopNameInput">Tên shop:</label>
+        <input type="text" id="shopNameInput" placeholder="Nhập tên shop (nếu file không có sẵn)">
+      </div>
+
+      <div class="status" id="status"></div>
+
+      <div class="results" id="results"></div>
+
+      <div class="note">Công cụ đọc trực tiếp trong trình duyệt — file của bạn không được gửi lên server nào cả. Hỗ trợ các cột chuẩn của file xuất đơn Shopee (Order ID, Order Status, Return / Refund Status, Cancel reason, Product Name...).</div>
+    </div>
+  `;
+
+  const dz = document.getElementById('dz');
+  const fileInput = document.getElementById('fileInput');
+  const statusEl = document.getElementById('status');
+  const resultsEl = document.getElementById('results');
+  const shopNameInput = document.getElementById('shopNameInput');
+  let lastWorkbookData = null;
+
+  dz.addEventListener('click', () => fileInput.click());
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault();
+    dz.classList.remove('drag');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => {
+    if (e.target.files.length) handleFile(e.target.files[0]);
+  });
+  shopNameInput.addEventListener('input', () => {
+    if (lastWorkbookData) render(lastWorkbookData, shopNameInput.value.trim());
+  });
+
+  function setStatus(msg, isErr){
+    statusEl.textContent = msg || '';
+    statusEl.className = 'status' + (isErr ? ' err' : '');
+  }
+
+  function findCol(headers, candidates){
+    const norm = h => String(h).toLowerCase().trim();
+    for (const cand of candidates){
+      const idx = headers.findIndex(h => norm(h) === norm(cand));
+      if (idx !== -1) return idx;
+    }
+    for (const cand of candidates){
+      const idx = headers.findIndex(h => norm(h).includes(norm(cand)));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  }
+
+  function handleFile(file){
+    setStatus('Đang đọc file...');
+    resultsEl.classList.remove('show');
+    const reader = new FileReader();
+    reader.onload = function(e){
+      try{
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, {type:'array'});
+        let sheetName = wb.SheetNames.find(n => n.toLowerCase().includes('order')) || wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:null});
+        if (!rows.length){ setStatus('File không có dữ liệu.', true); return; }
+        const headers = rows[0];
+        const body = rows.slice(1).filter(r => r.some(c => c !== null && c !== ''));
+
+        const colIdx = {
+          orderId: findCol(headers, ['Order ID']),
+          orderStatus: findCol(headers, ['Order Status']),
+          returnStatus: findCol(headers, ['Return / Refund Status', 'Return/Refund Status']),
+          cancelReason: findCol(headers, ['Cancel reason']),
+          productName: findCol(headers, ['Product Name'])
+        };
+
+        if (colIdx.orderId === -1 || colIdx.orderStatus === -1){
+          setStatus('Không tìm thấy cột "Order ID" hoặc "Order Status" — kiểm tra lại file xuất đơn.', true);
+          return;
+        }
+
+        lastWorkbookData = {body, colIdx};
+        render(lastWorkbookData, shopNameInput.value.trim());
+        setStatus(`Đã đọc ${body.length} dòng từ sheet "${sheetName}".`);
+      }catch(err){
+        console.error(err);
+        setStatus('Không đọc được file. Hãy chắc chắn đây là file .xlsx hợp lệ.', true);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function pct(n, d){ return d ? (n/d*100) : 0; }
+
+  function render(data, shopName){
+    const {body, colIdx} = data;
+
+    // dedupe by order id -> order level rows (keep first occurrence)
+    const seen = new Set();
+    const orderRows = [];
+    for (const r of body){
+      const id = r[colIdx.orderId];
+      if (id === null || id === undefined || id === '') continue;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      orderRows.push(r);
+    }
+    const totalOrders = orderRows.length;
+
+    const isCancelled = r => String(r[colIdx.orderStatus] || '').trim().toLowerCase() === 'cancelled';
+    const isReturned = r => colIdx.returnStatus !== -1 && r[colIdx.returnStatus] !== null && String(r[colIdx.returnStatus]).trim() !== '';
+
+    const hoanHuyOrders = orderRows.filter(r => isCancelled(r) || isReturned(r));
+    const hoanHuyIds = new Set(hoanHuyOrders.map(r => r[colIdx.orderId]));
+    const hoanHuyCount = hoanHuyOrders.length;
+    const hoanHuyPct = pct(hoanHuyCount, totalOrders);
+
+    // top products among hoan huy (line-item level, from full body not deduped)
+    const prodCount = {};
+    if (colIdx.productName !== -1){
+      for (const r of body){
+        const id = r[colIdx.orderId];
+        if (!hoanHuyIds.has(id)) continue;
+        const p = r[colIdx.productName];
+        if (!p) continue;
+        prodCount[p] = (prodCount[p] || 0) + 1;
+      }
+    }
+    const topProducts = Object.entries(prodCount).sort((a,b)=>b[1]-a[1]).slice(0,5);
+
+    // reasons breakdown (cancel reason, from cancelled orders)
+    const reasonCount = {};
+    if (colIdx.cancelReason !== -1){
+      for (const r of orderRows){
+        if (!isCancelled(r)) continue;
+        let reason = r[colIdx.cancelReason];
+        if (!reason) { reason = '(Không ghi rõ lý do)'; }
+        reasonCount[reason] = (reasonCount[reason] || 0) + 1;
+      }
+    }
+    const topReasons = Object.entries(reasonCount).sort((a,b)=>b[1]-a[1]).slice(0,6);
+    const cancelledCount = orderRows.filter(isCancelled).length;
+    const returnedCount = orderRows.filter(isReturned).length;
+
+    const fmt1 = n => Math.round(n*10)/10;
+
+    let html = '';
+    html += `<div class="metrics">
+      <div class="metric"><div class="lbl">Tên shop</div><div class="val" style="font-size:17px;">${shopName ? escapeHtml(shopName) : '—'}</div></div>
+      <div class="metric"><div class="lbl">Tổng đơn</div><div class="val">${totalOrders.toLocaleString()}</div></div>
+      <div class="metric flag"><div class="lbl">Hoàn hủy</div><div class="val">${hoanHuyCount.toLocaleString()}</div><div class="sup">${cancelledCount} hủy · ${returnedCount} hoàn/refund</div></div>
+      <div class="metric flag"><div class="lbl">% Hoàn hủy</div><div class="val">${fmt1(hoanHuyPct)}%</div></div>
+      <div class="metric"><div class="lbl">Top SP hoàn hủy</div><div class="val" style="font-size:13.5px;line-height:1.3;">${topProducts.length ? escapeHtml(truncate(topProducts[0][0], 46)) : '—'}</div><div class="sup">${topProducts.length ? topProducts[0][1]+' lần' : ''}</div></div>
+      <div class="metric"><div class="lbl">Lý do hàng đầu</div><div class="val" style="font-size:13.5px;line-height:1.3;">${topReasons.length ? escapeHtml(truncate(shortenReason(topReasons[0][0]), 42)) : '—'}</div><div class="sup">${topReasons.length ? topReasons[0][1]+' đơn' : ''}</div></div>
+    </div>`;
+
+    if (topProducts.length){
+      const maxP = topProducts[0][1];
+      html += `<div class="panel"><h3>Top sản phẩm bị hoàn hủy</h3><table><thead><tr><th>Sản phẩm</th><th class="num">Số lần</th></tr></thead><tbody>`;
+      for (const [name, cnt] of topProducts){
+        html += `<tr><td>${escapeHtml(truncate(name,60))}<div class="bar-bg"><div class="bar-fill" style="width:${pct(cnt,maxP)}%;"></div></div></td><td class="num">${cnt}</td></tr>`;
+      }
+      html += `</tbody></table></div>`;
+    }
+
+    if (topReasons.length){
+      const maxR = topReasons[0][1];
+      html += `<div class="panel"><h3>Lý do hủy đơn</h3><table><thead><tr><th>Lý do</th><th class="num">Số đơn</th></tr></thead><tbody>`;
+      for (const [reason, cnt] of topReasons){
+        html += `<tr><td>${escapeHtml(shortenReason(reason))}<div class="bar-bg"><div class="bar-fill rust" style="width:${pct(cnt,maxR)}%;"></div></div></td><td class="num">${cnt}</td></tr>`;
+      }
+      html += `</tbody></table></div>`;
+    }
+
+    html += `<button class="reset-btn" id="resetBtn">Phân tích file khác</button>`;
+
+    resultsEl.innerHTML = html;
+    resultsEl.classList.add('show');
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      lastWorkbookData = null;
+      fileInput.value = '';
+      resultsEl.classList.remove('show');
+      resultsEl.innerHTML = '';
+      setStatus('');
+    });
+  }
+
+  function shortenReason(r){
+    return String(r).replace(/^Cancelled (by buyer|automatically by Shopee's system)\.\s*Reason:\s*/i, '');
+  }
+  function truncate(s, n){
+    s = String(s);
+    return s.length > n ? s.slice(0,n-1)+'…' : s;
+  }
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+})();
+</script>
